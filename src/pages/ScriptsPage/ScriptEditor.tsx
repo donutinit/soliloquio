@@ -79,7 +79,11 @@ export function ScriptEditor({
   }, [saveQueue]);
 
   useEffect(() => {
-    if (saveQueue.isCurrentSaved()) return;
+    if (saveQueue.isCurrentSaved()) {
+      // Undoing an edit before it was stored leaves nothing to save.
+      setSaveState('saved');
+      return;
+    }
     setSaveState('pending');
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(

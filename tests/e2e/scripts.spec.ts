@@ -67,6 +67,16 @@ test('switching edit routes shows the selected script instead of the previous dr
   await expect(page.getByTestId('editor-content')).toHaveValue(/This sample script/);
 });
 
+test('an edit undone before it is stored goes back to Saved', async ({ page }) => {
+  await createSampleScript(page, 'Quick notes');
+  await cardByTitle(page, 'Quick notes').getByTestId('card-menu').click();
+  await page.getByTestId('menu-edit').click();
+  await page.getByTestId('editor-content').focus();
+  await page.keyboard.type('a');
+  await page.keyboard.press('Backspace');
+  await expect(page.getByTestId('save-status')).toHaveText('Saved');
+});
+
 test('dialogs trap focus and close with Escape', async ({ page }) => {
   await createSampleScript(page, 'Quick notes');
   await cardByTitle(page, 'Quick notes').getByTestId('card-menu').click();
