@@ -71,7 +71,8 @@ export function usePrompterKeyboard({
       if (event.key === ' ') {
         if (onControl) return;
         event.preventDefault();
-        togglePlayRef.current(true);
+        // Holding the key down is still one press.
+        if (!event.repeat) togglePlayRef.current(true);
         return;
       }
       const command = KEY_COMMANDS[event.key];

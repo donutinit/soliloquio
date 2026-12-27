@@ -49,6 +49,8 @@ import styles from './PrompterPage.module.css';
 const READING_LINE_FRACTION = 0.4;
 const IDLE_POLL_INTERVAL_MS = 250;
 const PLAYBACK_CONTROLS_AUTO_HIDE_MS = 1000;
+/** Movement a touch may have and still count as a tap. */
+const TAP_SLOP_PX = 4;
 
 export function PrompterPage({
   scriptId,
@@ -644,8 +646,11 @@ function Prompter({
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
+    // Measured from where the finger landed: a swipe arrives in steps too small
+    // to tell from a tap, and a tap that trembles must not move the text.
     const dy = e.clientY - drag.y;
-    if (Math.abs(dy) > 4) drag.moved = true;
+    if (!drag.moved && Math.abs(dy) <= TAP_SLOP_PX) return;
+    drag.moved = true;
     drag.y = e.clientY;
     seekTo(requireEngine().state.position - dy);
   };

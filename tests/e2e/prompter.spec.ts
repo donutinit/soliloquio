@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { cardByTitle, createScriptFixture, openScriptInPrompter, prompterOffset } from './helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -94,6 +94,41 @@ test('Space pausa desde el teclado y no depende de los controles visibles', asyn
   await page.keyboard.press(' ');
   await expect(playButton).toHaveAttribute('data-playing', 'false');
   await expect(bottomControls).toBeVisible();
+});
+
+test('holding Space down counts as a single press', async ({ page }) => {
+  await page.keyboard.down(' ');
+  await page.keyboard.down(' ');
+  await page.keyboard.up(' ');
+  await expect(page.getByTestId('play-pause')).toHaveAttribute('data-playing', 'true');
+});
+
+/** One finger that lands on the reader, moves by each step, and lifts at once. */
+async function touchReader(page: Page, steps: number[]): Promise<void> {
+  await page.getByTestId('prompter-viewport').evaluate((viewport, moves) => {
+    // A scripted pointer cannot be captured, and the gesture does not need it.
+    viewport.setPointerCapture = () => undefined;
+    let y = 500;
+    const send = (type: string) =>
+      viewport.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, pointerId: 7, clientX: 180, clientY: y })
+      );
+    send('pointerdown');
+    for (const move of moves) {
+      y += move;
+      send('pointermove');
+    }
+    send('pointerup');
+  }, steps);
+}
+
+test('a quick swipe made of small steps scrolls without toggling the controls', async ({ page }) => {
+  await touchReader(page, Array.from({ length: 20 }, () => -3));
+  await expect.poll(() => prompterOffset(page)).toBeCloseTo(60, 0);
+  await expect(page.getByTestId('bottom-controls')).toHaveAttribute('data-visible', 'true');
+
+  await touchReader(page, []);
+  await expect(page.getByTestId('bottom-controls')).toHaveAttribute('data-visible', 'false');
 });
 
 test('desktop wheel and keyboard navigate the reader without taking over focused inputs', async ({ page }) => {
@@ -268,6 +303,31 @@ test('holds on a timed pause, keeps playing, and counts elapsed time', async ({ 
   await expect(page.getByTestId('elapsed-time')).not.toContainText('0:00');
   await page.getByTestId('reset-position').click();
   await expect(page.getByTestId('elapsed-time')).toContainText('0:00');
+});
+
+test('a tap that trembles shows the controls without ending a timed pause', async ({ page }) => {
+  await page.getByTestId('back-to-scripts').click();
+  const filler = Array.from({ length: 40 }, (_, i) => `Line ${i} keeps the script long enough.`).join(
+    '\n\n'
+  );
+  await createScriptFixture(page, 'Timed', `Opening words to read.\n--- 60s\n${filler}`);
+  await cardByTitle(page, 'Timed').getByTestId('open-prompter').click();
+  await page.getByTestId('play-pause').click();
+  await expect
+    .poll(async () => {
+      const before = await prompterOffset(page);
+      await page.waitForTimeout(300);
+      return Math.abs((await prompterOffset(page)) - before) < 1 && before > 0;
+    }, { timeout: 15_000 })
+    .toBe(true);
+  const heldAt = await prompterOffset(page);
+  await expect(page.getByTestId('bottom-controls')).toHaveAttribute('data-visible', 'false');
+
+  await touchReader(page, [1, -2]);
+  await expect(page.getByTestId('bottom-controls')).toHaveAttribute('data-visible', 'true');
+  await page.waitForTimeout(700);
+  expect(Math.abs((await prompterOffset(page)) - heldAt)).toBeLessThan(1);
+  await expect(page.getByTestId('play-pause')).toHaveAttribute('data-playing', 'true');
 });
 
 test('the Display panel mirrors the text and fits the script to a length', async ({ page }) => {
