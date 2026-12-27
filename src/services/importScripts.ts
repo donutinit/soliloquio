@@ -3,6 +3,7 @@ import { createScript, getSettings, restoreBackup } from './database';
 import { MAX_BACKUP_IMPORT_FILE_BYTES, readImportedFiles } from '../features/import/importFiles';
 import { parseBackup } from '../features/export/backup';
 import { readPdfText } from './pdfDocuments';
+import { registerPendingSaveFlush } from './pendingSaves';
 
 export type ImportSummary = {
   importedCount: number;
@@ -13,11 +14,26 @@ export type ImportSummary = {
 /** 1-based position of the file being read, out of all selected files. */
 export type ImportProgress = (current: number, total: number) => void;
 
-/** Reads each selected file independently, keeping backup writes atomic. */
+/**
+ * Imports the selected files. An app update that is ready waits for the import:
+ * reloading halfway would silently drop the files that were not stored yet.
+ */
 export async function importSelectedFiles(
   files: File[],
   onProgress?: ImportProgress
 ): Promise<ImportSummary> {
+  const importing = importFiles(files, onProgress);
+  // The import reports its own failures; once it ends, nothing is left to save.
+  const unregister = registerPendingSaveFlush(() => importing.catch(() => undefined));
+  try {
+    return await importing;
+  } finally {
+    unregister();
+  }
+}
+
+/** Reads each selected file independently, keeping backup writes atomic. */
+async function importFiles(files: File[], onProgress?: ImportProgress): Promise<ImportSummary> {
   const errors: string[] = [];
   let importedCount = 0;
   let restoredBackup = false;
