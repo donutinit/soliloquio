@@ -65,6 +65,8 @@ export async function readPdfText(buffer: ArrayBuffer): Promise<string> {
     }
     return pdfPagesToText(pages);
   } finally {
-    void task.destroy();
+    // PDF.js refuses to open the next document while the shared worker is still
+    // closing this one. A failed close must not discard the text already read.
+    await task.destroy().catch(() => undefined);
   }
 }
