@@ -39,4 +39,11 @@ describe('script library index', () => {
     expect(filterScriptLibraryIndex(index, 'everyone')).toEqual([index[0]]);
     expect(filterScriptLibraryIndex(index, '')).toBe(index);
   });
+
+  it('finds an accented title whether or not its accents are stored apart', () => {
+    const [entry] = buildScriptLibraryIndex([{ ...scripts[0], title: 'Gui\u00f3n'.normalize('NFD') }]);
+
+    expect(filterScriptLibraryIndex([entry], 'gui\u00f3n')).toEqual([entry]);
+    expect(filterScriptLibraryIndex([entry], 'gui\u00f3n'.normalize('NFD'))).toEqual([entry]);
+  });
 });
