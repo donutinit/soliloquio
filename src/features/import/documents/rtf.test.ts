@@ -16,6 +16,16 @@ describe('rtfToText', () => {
     expect(rtfToText(rtf)).toBe('Visit our site today.');
   });
 
+  it('reads an escaped line break as a paragraph, as TextEdit writes it', () => {
+    expect(rtfToText('{\\rtf1\\ansi\\cocoartf2 Uno.\\\nDos.\\\n\\\nTres.}')).toBe('Uno.\n\nDos.\n\nTres.');
+  });
+
+  it('keeps nonbreaking hyphens and skips the first page header and footer', () => {
+    expect(
+      rtfToText('{\\rtf1 {\\headerf Encabezado\\par}{\\footerf Pie\\par}Teórico\\_práctico}')
+    ).toBe('Teórico-práctico');
+  });
+
   it('rejects text that is not RTF', () => {
     expect(() => rtfToText('plain text')).toThrow();
   });

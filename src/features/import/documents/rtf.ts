@@ -10,8 +10,10 @@ const SKIPPED_DESTINATIONS = new Set([
   'footer',
   'headerl',
   'headerr',
+  'headerf',
   'footerl',
   'footerr',
+  'footerf',
   'footnote',
   // A field's instructions are skipped; its result (a link's text) stays.
   'fldinst',
@@ -93,8 +95,14 @@ export function rtfToText(rtf: string): string {
         index += 2;
         continue;
       }
+      if (next === '_') {
+        emit('-');
+        index += 2;
+        continue;
+      }
+      // An escaped line break is another way to write \par; TextEdit uses it.
       if (next === '\n' || next === '\r') {
-        emit('\n');
+        emit('\n\n');
         index += 2;
         continue;
       }
