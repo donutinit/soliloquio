@@ -98,6 +98,22 @@ describe('ScrollEngine', () => {
     expect(engine.state.holdSeconds).toBe(0);
   });
 
+  it('ends a timed hold when the reader scrolls by hand', () => {
+    const engine = makeEngine();
+    engine.state.playing = true;
+    engine.state.baseSpeed = 100;
+    engine.hold(30);
+    tickUntil(engine, 500);
+    expect(engine.state.position).toBe(0);
+    engine.setManual(1, 220);
+    tickUntil(engine, 1000, 500);
+    engine.setManual(0, 0);
+    const released = engine.state.position;
+    expect(released).toBeGreaterThan(100);
+    tickUntil(engine, 2000, 1000);
+    expect(engine.state.position - released).toBeCloseTo(100);
+  });
+
   it('counts elapsed time only while playing', () => {
     const engine = makeEngine();
     engine.tick(1000);

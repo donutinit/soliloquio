@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test';
 import {
+  cardByTitle,
+  createScriptFixture,
   installFakeGamepad,
   openScriptInPrompter,
   prompterOffset,
+  readerFrames,
   setAxis,
   setButton,
   setGamepadConnected
@@ -169,4 +172,30 @@ test('el stick derecho frena hasta detener el scroll sin retroceder', async ({ p
   // Al soltarlo, el texto retoma la velocidad configurada.
   await setAxis(page, RIGHT_STICK_Y, 0);
   await expect.poll(() => prompterOffset(page)).toBeGreaterThan(braked + 5);
+});
+
+test('the left stick ends a timed pause instead of leaving the text frozen', async ({ page }) => {
+  await page.getByTestId('back-to-scripts').click();
+  const filler = Array.from({ length: 40 }, (_, i) => `Line ${i} keeps the script long enough.`).join(
+    '\n\n'
+  );
+  await createScriptFixture(page, 'Timed', `Opening words to read.\n--- 60s\n${filler}`);
+  await cardByTitle(page, 'Timed').getByTestId('open-prompter').click();
+  await setGamepadConnected(page, true);
+  await page.getByTestId('play-pause').click();
+  await expect
+    .poll(async () => {
+      const before = await prompterOffset(page);
+      await page.waitForTimeout(300);
+      return Math.abs((await prompterOffset(page)) - before) < 1 && before > 0;
+    }, { timeout: 15_000 })
+    .toBe(true);
+
+  await setAxis(page, LEFT_STICK_Y, 0.5);
+  await readerFrames(page, 10);
+  await setAxis(page, LEFT_STICK_Y, 0);
+  await readerFrames(page);
+  const released = await prompterOffset(page);
+  await expect.poll(() => prompterOffset(page), { timeout: 5_000 }).toBeGreaterThan(released + 20);
+  await expect(page.getByTestId('play-pause')).toHaveAttribute('data-playing', 'true');
 });

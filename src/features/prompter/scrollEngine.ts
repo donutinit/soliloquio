@@ -59,6 +59,10 @@ export class ScrollEngine {
     if (dt < 0) dt = 0;
     if (dt > MAX_DELTA_SECONDS) dt = MAX_DELTA_SECONDS;
 
+    const manual = this.state.manualDirection * this.state.manualSpeed * dt;
+    // Like a seek, scrolling by hand means the reader moved on from the pause.
+    if (manual !== 0) this.state.holdSeconds = 0;
+
     let auto = 0;
     if (this.state.playing) {
       this.state.elapsedSeconds += dt;
@@ -81,7 +85,6 @@ export class ScrollEngine {
     } else {
       this.rampSeconds = 0;
     }
-    const manual = this.state.manualDirection * this.state.manualSpeed * dt;
     this.state.position = this.clamp(this.state.position + auto + manual);
     return this.state.position;
   }
