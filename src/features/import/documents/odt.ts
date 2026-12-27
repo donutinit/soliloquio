@@ -1,7 +1,8 @@
-import { attribute, decodeEntities, escapeMarkdown, joinParagraphs } from './markup';
+import { attribute, decodeEntities, escapeMarkdown, hoistTextBoxes, joinParagraphs } from './markup';
 import { readZipText } from './zip';
 
 const BLOCK = /<text:(h|p)(\s[^>]*)?\/>|<text:(h|p)(\s[^>]*)?>([\s\S]*?)<\/text:\3>/g;
+const TEXT_BOX = /<draw:(text-box|custom-shape)(?:\s[^>]*[^/>])?>[\s\S]*?<\/draw:\1>/g;
 
 /** Inline OpenDocument text: spaces, tabs, and line breaks become characters. */
 function inlineText(xml: string): string {
@@ -25,7 +26,7 @@ export function odfXmlToMarkdown(contentXml: string): string {
     .replace(/<office:annotation(?:\s[^>]*)?\/>/g, '')
     .replace(/<text:tracked-changes(?:\s[^>]*)?>[\s\S]*?<\/text:tracked-changes>/g, '');
   const paragraphs: string[] = [];
-  for (const block of body.matchAll(BLOCK)) {
+  for (const block of hoistTextBoxes(body, TEXT_BOX, BLOCK).matchAll(BLOCK)) {
     const kind = block[1] ?? block[3];
     const startAttributes = block[2] ?? block[4] ?? '';
     const text = inlineText(block[5] ?? '');

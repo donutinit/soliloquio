@@ -78,12 +78,31 @@ export function escapeMarkdown(text: string): string {
     .replace(/^(\s*\d+)([.)])/gm, '$1\\$2');
 }
 
+/**
+ * Moves text boxes out of the paragraph they are anchored to, right after it.
+ * Their own paragraphs would otherwise end the outer one early and lose the
+ * rest of its text.
+ */
+export function hoistTextBoxes(xml: string, textBox: RegExp, paragraph: RegExp): string {
+  const boxes: string[] = [];
+  const marked = xml.replace(textBox, (box) => `\uE000${boxes.push(box) - 1}\uE000`);
+  if (boxes.length === 0) return xml;
+  const boxAt = (index: string) => boxes[Number(index)] ?? '';
+  return marked
+    .replace(paragraph, (whole) => {
+      let anchored = '';
+      const own = whole.replace(/\uE000(\d+)\uE000/g, (_mark, index: string) => {
+        anchored += boxAt(index);
+        return '';
+      });
+      return own + anchored;
+    })
+    .replace(/\uE000(\d+)\uE000/g, (_mark, index: string) => boxAt(index));
+}
+
 export type TextRun = { text: string; strong: boolean; emphasis: boolean };
 
-/**
- * Serializes runs as Markdown, merging runs with equal marks and moving edge
- * spaces outside `**`/`*` so emphasis stays valid.
- */
+/** Serializes runs of literal text as Markdown, merging runs with equal marks. */
 export function runsToMarkdown(runs: readonly TextRun[]): string {
   const merged: TextRun[] = [];
   for (const run of runs) {
@@ -95,15 +114,54 @@ export function runsToMarkdown(runs: readonly TextRun[]): string {
       merged.push({ ...run });
     }
   }
-  return merged
-    .map((run) => {
-      const escaped = escapeMarkdown(run.text);
-      if (!run.strong && !run.emphasis) return escaped;
-      const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(escaped);
-      const [lead, body, trail] = match ? [match[1], match[2], match[3]] : ['', escaped, ''];
-      if (!body) return escaped;
+  return emphasizeRuns(merged.map((run) => ({ ...run, text: escapeMarkdown(run.text) })));
+}
+
+const PUNCTUATION = /[\p{P}\p{S}]/u;
+const LEADING_PUNCTUATION = /^(?:\s|\\[\p{P}\p{S}]|(?!\\)[\p{P}\p{S}])+/u;
+const TRAILING_PUNCTUATION = /(?:\s|\\[\p{P}\p{S}]|(?!\\)[\p{P}\p{S}])+$/u;
+
+/** Whether Markdown sees a word, not a space or punctuation, beside a marker. */
+function isWordCharacter(char: string): boolean {
+  return char !== '' && !/\s/.test(char) && !PUNCTUATION.test(char);
+}
+
+/**
+ * Wraps already escaped runs in `**`/`*`. Markdown only reads the markers as
+ * emphasis when they hug the text, so edge spaces stay outside, a blank line
+ * splits the emphasis, and punctuation that touches a word on the other side
+ * (`**Note:**go`) moves out instead of leaving literal asterisks on screen.
+ */
+export function emphasizeRuns(runs: readonly TextRun[]): string {
+  return runs
+    .map((run, index) => {
+      if (!run.strong && !run.emphasis) return run.text;
+      const previous = runs[index - 1];
+      // `***a****b*` has no valid reading: italics glued to bold italics stay plain.
+      if (!run.strong && previous?.strong && previous.emphasis && /\S$/.test(previous.text) && /^\S/.test(run.text)) {
+        return run.text;
+      }
       const marker = run.strong && run.emphasis ? '***' : run.strong ? '**' : '*';
-      return `${lead}${marker}${body}${marker}${trail}`;
+      const before = previous?.text.slice(-1) ?? '';
+      const after = runs[index + 1]?.text.charAt(0) ?? '';
+      const pieces = run.text.split(/(\n\s*\n)/);
+      return pieces
+        .map((piece, position) => {
+          const lead = /^\s*/.exec(piece)?.[0] ?? '';
+          let body = piece.slice(lead.length).trimEnd();
+          let trail = piece.slice(lead.length + body.length);
+          let open = lead;
+          if (!open && position === 0 && isWordCharacter(before)) {
+            open = LEADING_PUNCTUATION.exec(body)?.[0] ?? '';
+            body = body.slice(open.length);
+          }
+          if (!trail && position === pieces.length - 1 && isWordCharacter(after)) {
+            trail = TRAILING_PUNCTUATION.exec(body)?.[0] ?? '';
+            body = body.slice(0, body.length - trail.length);
+          }
+          return body ? `${open}${marker}${body}${marker}${trail}` : open + trail;
+        })
+        .join('');
     })
     .join('');
 }

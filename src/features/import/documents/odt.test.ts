@@ -29,6 +29,16 @@ describe('odfXmlToMarkdown with review marks', () => {
   });
 });
 
+describe('odfXmlToMarkdown with text boxes', () => {
+  it('keeps the rest of the paragraph a text box is anchored to', () => {
+    const xml =
+      '<office:text><text:p>Antes <draw:frame draw:name="Marco"><draw:text-box fo:min-height="1cm">' +
+      '<text:p>Caja</text:p></draw:text-box></draw:frame>y después.</text:p>' +
+      '<text:p>Final</text:p></office:text>';
+    expect(odfXmlToMarkdown(xml)).toBe('Antes y después.\n\nCaja\n\nFinal');
+  });
+});
+
 describe('odtToMarkdown', () => {
   it('reads content.xml from the package', async () => {
     const zip = await makeZip([

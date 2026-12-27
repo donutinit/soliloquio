@@ -46,6 +46,40 @@ describe('wordXmlToMarkdown', () => {
   });
 });
 
+describe('wordXmlToMarkdown with layout inside the text', () => {
+  const convert = (paragraphs: string) =>
+    wordXmlToMarkdown(`<w:document><w:body>${paragraphs}</w:body></w:document>`);
+
+  it('keeps the text that follows a page or column break in the same run', () => {
+    expect(
+      convert('<w:p><w:r><w:t>Uno</w:t><w:br w:type="page"/><w:t>Dos</w:t></w:r></w:p>')
+    ).toBe('Uno\nDos');
+  });
+
+  it('keeps the rest of a paragraph that holds a text box, and the box once', () => {
+    const box = '<w:txbxContent><w:p><w:r><w:t>Caja</w:t></w:r></w:p></w:txbxContent>';
+    expect(
+      convert(
+        '<w:p><w:r><w:t xml:space="preserve">Antes </w:t></w:r><w:r><mc:AlternateContent>' +
+          `<mc:Choice Requires="wps"><w:drawing>${box}</w:drawing></mc:Choice>` +
+          `<mc:Fallback><w:pict>${box}</w:pict></mc:Fallback></mc:AlternateContent></w:r>` +
+          '<w:r><w:t>y después.</w:t></w:r></w:p><w:p><w:r><w:t>Final</w:t></w:r></w:p>'
+      )
+    ).toBe('Antes y después.\n\nCaja\n\nFinal');
+  });
+
+  it('keeps text moved with tracked changes only at its new place', () => {
+    expect(
+      convert(
+        '<w:p><w:pPr><w:rPr><w:moveFrom w:id="1" w:author="Ana"/></w:rPr></w:pPr>' +
+          '<w:moveFrom w:id="2" w:author="Ana"><w:r><w:t>Movido</w:t></w:r></w:moveFrom></w:p>' +
+          '<w:p><w:r><w:t>Fijo</w:t></w:r></w:p>' +
+          '<w:p><w:moveTo w:id="3" w:author="Ana"><w:r><w:t>Movido</w:t></w:r></w:moveTo></w:p>'
+      )
+    ).toBe('Fijo\n\nMovido');
+  });
+});
+
 describe('docxToMarkdown', () => {
   it('reads the document and styles from the package', async () => {
     const zip = await makeZip([

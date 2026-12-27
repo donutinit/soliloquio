@@ -1,8 +1,38 @@
-import { decodeEntities, escapeMarkdown, joinParagraphs } from './markup';
+import { decodeEntities, emphasizeRuns, escapeMarkdown, joinParagraphs, type TextRun } from './markup';
 
 const DROPPED_ELEMENTS = /<(script|style|head|noscript|template|svg|iframe|object)\b[\s\S]*?<\/\1\s*>/gi;
 const BLOCK_BOUNDARY =
   /<\/?(p|div|section|article|header|footer|main|aside|blockquote|li|ul|ol|table|tr|td|th|pre|figure|figcaption|dd|dt|dl|hr)\b[^>]*>/gi;
+
+const STRONG_MARK = '\uE001';
+const EMPHASIS_MARK = '\uE002';
+
+/** Splits text at its bold and italic marks; a mark without its pair is ignored. */
+function markedRuns(text: string): TextRun[] {
+  const runs: TextRun[] = [];
+  const pieces = text.split(/([\uE001\uE002])/);
+  let strongLeft = pieces.filter((piece) => piece === STRONG_MARK).length;
+  let emphasisLeft = pieces.filter((piece) => piece === EMPHASIS_MARK).length;
+  let strong = false;
+  let emphasis = false;
+  for (const piece of pieces) {
+    if (piece === STRONG_MARK) {
+      strongLeft -= 1;
+      strong = !strong && strongLeft > 0;
+    } else if (piece === EMPHASIS_MARK) {
+      emphasisLeft -= 1;
+      emphasis = !emphasis && emphasisLeft > 0;
+    } else if (piece) {
+      const previous = runs[runs.length - 1];
+      if (previous && previous.strong === strong && previous.emphasis === emphasis) {
+        previous.text += piece;
+      } else {
+        runs.push({ text: piece, strong, emphasis });
+      }
+    }
+  }
+  return runs;
+}
 
 /**
  * Converts an HTML document to Markdown text: headings keep their level,
@@ -26,23 +56,16 @@ export function htmlToMarkdown(html: string): string {
     })
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(BLOCK_BOUNDARY, PLACEHOLDER)
-    .replace(/<(strong|b)\b[^>]*>/gi, '\uE001')
-    .replace(/<\/(strong|b)\s*>/gi, '\uE001')
-    .replace(/<(em|i)\b[^>]*>/gi, '\uE002')
-    .replace(/<\/(em|i)\s*>/gi, '\uE002')
+    .replace(/<(strong|b)\b[^>]*>/gi, STRONG_MARK)
+    .replace(/<\/(strong|b)\s*>/gi, STRONG_MARK)
+    .replace(/<(em|i)\b[^>]*>/gi, EMPHASIS_MARK)
+    .replace(/<\/(em|i)\s*>/gi, EMPHASIS_MARK)
     .replace(/<[^>]+>/g, '');
 
   const paragraphs = marked.split(PLACEHOLDER).map((chunk) => {
     if (chunk.startsWith(HEADING)) return chunk.slice(HEADING.length);
     const text = decodeEntities(chunk).replace(/[ \t\r\n]+/g, ' ');
-    return escapeMarkdown(text)
-      .replace(/\uE001( ?)([^\uE001]*?)( ?)\uE001/g, (_m, lead: string, inner: string, trail: string) =>
-        inner ? `${lead}**${inner}**${trail}` : lead + trail
-      )
-      .replace(/\uE002( ?)([^\uE002]*?)( ?)\uE002/g, (_m, lead: string, inner: string, trail: string) =>
-        inner ? `${lead}*${inner}*${trail}` : lead + trail
-      )
-      .replace(/[\uE001\uE002]/g, '');
+    return emphasizeRuns(markedRuns(escapeMarkdown(text)));
   });
   return joinParagraphs(paragraphs);
 }

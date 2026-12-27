@@ -1,9 +1,17 @@
-import { attribute, decodeEntities, joinParagraphs, runsToMarkdown, type TextRun } from './markup';
+import {
+  attribute,
+  decodeEntities,
+  hoistTextBoxes,
+  joinParagraphs,
+  runsToMarkdown,
+  type TextRun
+} from './markup';
 import { readZipText } from './zip';
 
 const PARAGRAPH = /<w:p(?:\s[^>]*)?\/>|<w:p(?:\s[^>]*)?>([\s\S]*?)<\/w:p>/g;
 const RUN = /<w:r(?:\s[^>]*)?>([\s\S]*?)<\/w:r>/g;
-const RUN_CONTENT = /<w:(t|tab|br|cr|noBreakHyphen)(?:\s[^>]*)?(?:\/>|>([\s\S]*?)<\/w:t>)/g;
+const RUN_CONTENT = /<w:(t|tab|br|cr|noBreakHyphen)(?:\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/w:t>)/g;
+const TEXT_BOX = /<w:txbxContent(?:\s[^>]*)?>[\s\S]*?<\/w:txbxContent>/g;
 
 /** True unless the toggle property is explicitly off (`w:val="0"`/`false`). */
 function toggleOn(properties: string, name: 'b' | 'i'): boolean {
@@ -60,7 +68,15 @@ function paragraphRuns(body: string): TextRun[] {
 /** Converts WordprocessingML (`word/document.xml`) to Markdown. */
 export function wordXmlToMarkdown(documentXml: string, stylesXml = ''): string {
   const levels = headingStyles(stylesXml);
-  const body = /<w:body>([\s\S]*)<\/w:body>/.exec(documentXml)?.[1] ?? documentXml;
+  const body = hoistTextBoxes(
+    (/<w:body>([\s\S]*)<\/w:body>/.exec(documentXml)?.[1] ?? documentXml)
+      // The fallback repeats a drawing for old versions of Word, and a tracked
+      // move keeps the text at its old place too.
+      .replace(/<mc:Fallback(?:\s[^>]*)?>[\s\S]*?<\/mc:Fallback>/g, '')
+      .replace(/<w:moveFrom(?:\s[^>]*[^/>])?>[\s\S]*?<\/w:moveFrom>/g, ''),
+    TEXT_BOX,
+    PARAGRAPH
+  );
   const paragraphs: string[] = [];
   for (const paragraph of body.matchAll(PARAGRAPH)) {
     const content = paragraph[1] ?? '';

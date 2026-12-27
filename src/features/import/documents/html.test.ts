@@ -22,6 +22,10 @@ describe('htmlToMarkdown', () => {
     );
   });
 
+  it('ignores a bold tag that never closes in its block', () => {
+    expect(htmlToMarkdown('<b>Uno<p>Dos <i>tres</i></p></b>')).toBe('Uno\n\nDos *tres*');
+  });
+
   it('keeps table cells apart', () => {
     expect(htmlToMarkdown('<table><tr><th>VIDEO</th><th>AUDIO</th></tr><tr><td>Plano</td><td>Hola</td></tr></table>')).toBe(
       'VIDEO\n\nAUDIO\n\nPlano\n\nHola'
